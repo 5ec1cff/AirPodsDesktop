@@ -57,6 +57,7 @@ Q_SIGNALS:
     void OnTrayIconBatteryChangedSafely(Core::Settings::TrayIconBatteryBehavior value);
     void OnLowAudioLatencyChangedSafely(bool enabled);
     void ShowMainWindowRequested();
+    void ShowMainWindowAutomaticallyRequested();
     void UserUpdateRequested(const Core::Update::ReleaseInfo &releaseInfo);
     void ToolTipChanged(const QString &text);
 
@@ -96,7 +97,8 @@ private:
     void OnSettingsClicked();
     void OnAboutClicked();
     void OnIconClicked(QSystemTrayIcon::ActivationReason reason);
-    void OnQuickConnectOutcome(Core::QuickConnect::Outcome outcome, const QString &deviceName);
+    void OnQuickConnectOutcome(
+        Core::QuickConnect::Outcome outcome, const QString &deviceName, bool userInitiated);
     void OnTrayIconBatteryChanged(Core::Settings::TrayIconBatteryBehavior value);
     void OnLowAudioLatencyChanged(bool enabled);
 

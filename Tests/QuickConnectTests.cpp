@@ -203,6 +203,7 @@ private slots:
         backend->Unblock();
         QTRY_VERIFY(!controller.IsBusy());
         QCOMPARE(outcomes.last().at(0).value<Outcome>(), Outcome::AlreadyConnected);
+        QVERIFY(outcomes.last().at(2).toBool());
     }
 
     void playbackConnectsIndependentlyOfTrayAndDeduplicates()
@@ -222,6 +223,7 @@ private slots:
         QCOMPARE(backend->reconnectCalls.load(), 1);
         controller.OnEndpointStateChanged("{A}", true);
         QCOMPARE(outcomes.last().at(0).value<Outcome>(), Outcome::Connected);
+        QVERIFY(!outcomes.last().at(2).toBool());
         controller.OnPlaybackStateChanged(true);
         QCOMPARE(backend->listCalls.load(), 1);
     }

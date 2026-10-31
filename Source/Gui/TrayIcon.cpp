@@ -399,7 +399,8 @@ void TrayIcon::ExecuteTrayActivation(TrayActivationAction action)
     }
 }
 
-void TrayIcon::OnQuickConnectOutcome(Core::QuickConnect::Outcome outcome, const QString &deviceName)
+void TrayIcon::OnQuickConnectOutcome(
+    Core::QuickConnect::Outcome outcome, const QString &deviceName, bool userInitiated)
 {
     QString text;
     QSystemTrayIcon::MessageIcon icon = QSystemTrayIcon::Information;
@@ -419,7 +420,10 @@ void TrayIcon::OnQuickConnectOutcome(Core::QuickConnect::Outcome outcome, const 
     case Core::QuickConnect::Outcome::AlreadyConnected:
     case Core::QuickConnect::Outcome::Connected:
         _notification->hide();
-        ShowMainWindow();
+        if (userInitiated)
+            ShowMainWindow();
+        else
+            emit ShowMainWindowAutomaticallyRequested();
         return;
     case Core::QuickConnect::Outcome::RequestStarted:
         text = tr("Connecting to %1...").arg(deviceName);

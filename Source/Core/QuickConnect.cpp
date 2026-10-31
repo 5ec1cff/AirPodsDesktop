@@ -325,6 +325,7 @@ Outcome Controller::Complete(Outcome outcome)
 
 void Controller::EmitOutcome(Outcome outcome, const QString &deviceName)
 {
+    const bool userInitiated = !_automaticRequest || _manualRequestJoined;
     // An automatic check of an already connected device must not open the battery window.
     const bool silent =
         _automaticRequest && !_manualRequestJoined && outcome == Outcome::AlreadyConnected;
@@ -339,7 +340,7 @@ void Controller::EmitOutcome(Outcome outcome, const QString &deviceName)
     if (silent) {
         return;
     }
-    emit OutcomeChanged(outcome, deviceName);
+    emit OutcomeChanged(outcome, deviceName, userInitiated);
 }
 
 } // namespace Core::QuickConnect

@@ -117,7 +117,8 @@ public:
 
 signals:
     void DevicesChanged();
-    void OutcomeChanged(Core::QuickConnect::Outcome outcome, QString deviceName);
+    void OutcomeChanged(
+        Core::QuickConnect::Outcome outcome, QString deviceName, bool userInitiated = true);
 
 private:
     // Lets a worker post back without ever dereferencing a Controller that has started tearing

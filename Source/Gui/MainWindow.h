@@ -57,6 +57,7 @@ public:
     void StartUpdateChecks();
     void Show();
     void ShowWithoutActivating();
+    void ShowFromTray();
 
     void UpdateState(const Core::AirPods::State &state);
     void Available();
@@ -142,6 +143,7 @@ private:
     bool _holdForOpenLid{false};
     // The last `start` passed to ControlAutoHideTimer: false while hidden, hovered or activated.
     bool _autoHideRequested{false};
+    bool _hideOnDeactivate{false};
     std::atomic<bool> _deviceQueryRunning{false};
     std::jthread _deviceQueryThread;
 
@@ -169,7 +171,10 @@ private:
     void OnButtonClicked();
 
     void DoHide();
+    void HideIfInactive();
+    void ShowWindow();
     void BeginShow(bool fromHidden);
+    bool event(QEvent *event) override;
     void paintEvent(QPaintEvent *event) override;
     void showEvent(QShowEvent *event) override;
     void hideEvent(QHideEvent *event) override;

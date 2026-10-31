@@ -144,6 +144,37 @@ class UiRenderingTests : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    void AutomaticConnectionDoesNotBecomeATrayPopup()
+    {
+        Core::QuickConnect::Controller quickConnect{
+            std::make_shared<Core::QuickConnect::NullBackend>()};
+        Gui::TrayIcon tray{[] { return 0; }, quickConnect};
+        Gui::MainWindow battery;
+        connect(&tray, &Gui::TrayIcon::ShowMainWindowRequested,
+                &battery, &Gui::MainWindow::ShowFromTray);
+        connect(&tray, &Gui::TrayIcon::ShowMainWindowAutomaticallyRequested,
+                &battery, &Gui::MainWindow::ShowWithoutActivating);
+        QSignalSpy manual{&tray, &Gui::TrayIcon::ShowMainWindowRequested};
+        QSignalSpy automatic{&tray, &Gui::TrayIcon::ShowMainWindowAutomaticallyRequested};
+        quickConnect.OutcomeChanged(Core::QuickConnect::Outcome::Connected, "AirPods", false);
+        QCOMPARE(automatic.count(), 1);
+        QCOMPARE(manual.count(), 0);
+        QVERIFY(battery.isVisible());
+        QApplication::setActiveWindow(&battery);
+        QDialog other;
+        other.show();
+        QApplication::setActiveWindow(&other);
+        QTest::qWait(350);
+        QVERIFY(battery.isVisible());
+
+        // A manual request that joins automatic connection takes ownership of the popup.
+        quickConnect.OutcomeChanged(Core::QuickConnect::Outcome::Connected, "AirPods", true);
+        QCOMPARE(manual.count(), 1);
+        QApplication::setActiveWindow(&battery);
+        QApplication::setActiveWindow(&other);
+        QTRY_VERIFY_WITH_TIMEOUT(!battery.isVisible(), 2000);
+    }
+
     void TrayQuitExitsWithBatteryWindowVisible()
     {
         QProcess child;
@@ -505,6 +536,73 @@ private Q_SLOTS:
         QTest::qWait(3700);
         QVERIFY(card->isVisible());
         theme.SetMode(originalMode);
+    }
+
+    void MainWindowDismissalDependsOnShowSource_data()
+    {
+        QTest::addColumn<bool>("automaticBefore");
+        QTest::addColumn<bool>("fromTray");
+        QTest::addColumn<bool>("automaticAfter");
+        QTest::newRow("automatic") << true << false << false;
+        QTest::newRow("tray") << false << true << false;
+        QTest::newRow("automatic-then-tray") << true << true << false;
+        QTest::newRow("tray-then-automatic") << false << true << true;
+    }
+
+    void MainWindowDismissalDependsOnShowSource()
+    {
+        QFETCH(bool, automaticBefore);
+        QFETCH(bool, fromTray);
+        QFETCH(bool, automaticAfter);
+
+        Gui::MainWindow window;
+        if (automaticBefore) {
+            window.Show();
+        }
+        if (fromTray) {
+            window.ShowFromTray();
+        }
+        if (automaticAfter) {
+            window.Show();
+        }
+        QVERIFY(window.isVisible());
+
+        // Drive Qt's window activation explicitly, without relying on OS focus-stealing policy.
+        QApplication::setActiveWindow(&window);
+        QDialog otherWindow;
+        otherWindow.show();
+        QApplication::setActiveWindow(&otherWindow);
+        if (fromTray) {
+            QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), 2000);
+
+            // Reusing the same popup for a later automatic notification resets its behavior.
+            window.Show();
+            QApplication::setActiveWindow(&window);
+            QApplication::setActiveWindow(&otherWindow);
+        }
+        QTest::qWait(750);
+        QVERIFY(window.isVisible());
+    }
+
+    void MainWindowKeepsTrayPopupOpenForDeviceDialog()
+    {
+        Gui::MainWindow window;
+        window.ShowFromTray();
+        QApplication::setActiveWindow(&window);
+
+        QDialog deviceDialog{&window};
+        deviceDialog.setWindowModality(Qt::WindowModal);
+        deviceDialog.show();
+        QApplication::setActiveWindow(&deviceDialog);
+        QTest::qWait(750);
+        QVERIFY(window.isVisible());
+
+        deviceDialog.hide();
+        QApplication::setActiveWindow(&window);
+        QDialog otherWindow;
+        otherWindow.show();
+        QApplication::setActiveWindow(&otherWindow);
+        QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), 2000);
     }
 
     void MainWindowRendersAirPods5()
