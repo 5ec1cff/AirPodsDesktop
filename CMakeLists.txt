@@ -526,7 +526,22 @@ target_link_libraries(
 )
 
 if (WIN32)
-    target_link_libraries(apd_core PRIVATE Ole32 Uuid Ksuser Setupapi)
+    add_library(apd_l2cap_ipc STATIC Source/L2cap/Ipc_win.cpp)
+    set_target_properties(apd_l2cap_ipc PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+    target_link_libraries(apd_l2cap_ipc PRIVATE Advapi32)
+    target_link_libraries(apd_core PRIVATE Ole32 Uuid Ksuser apd_l2cap_ipc)
+
+    # Compile IPC separately: the standalone service has a static CRT and no Qt dependencies.
+    add_executable(AirPodsDesktopL2capService
+        Source/Service/L2capService_win.cpp
+        Source/L2cap/Ipc_win.cpp
+        Source/L2cap/Transport_win.cpp)
+    set_target_properties(AirPodsDesktopL2capService PROPERTIES
+        AUTOMOC OFF AUTOUIC OFF AUTORCC OFF
+        MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    target_compile_definitions(AirPodsDesktopL2capService PRIVATE UNICODE _UNICODE)
+    target_compile_options(AirPodsDesktopL2capService PRIVATE /W4 /WX /utf-8)
+    target_link_libraries(AirPodsDesktopL2capService PRIVATE Setupapi Bthprops Advapi32 Wtsapi32 Bcrypt)
 endif()
 
 target_link_libraries(
@@ -659,7 +674,8 @@ if (APD_GENERATE_INSTALLER)
         set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL OFF)
         set(CPACK_NSIS_URL_INFO_ABOUT ${CMAKE_PROJECT_HOMEPAGE_URL})
         set(CPACK_NSIS_EXECUTABLES_DIRECTORY "./")
-        set(CPACK_NSIS_MUI_FINISHPAGE_RUN "./${PROJECT_NAME}.exe")
+        # Starting from the elevated installer would also elevate the GUI. Use its normal shortcut.
+        set(CPACK_NSIS_MUI_FINISHPAGE_RUN "")
         set(CPACK_NSIS_BRANDING_TEXT "${PROJECT_NAME} installer")
         foreach (APD_NSIS_SNIPPET InstallerCloseRunningApp InstallerMigration)
             configure_file(
@@ -696,10 +712,29 @@ if (APD_GENERATE_INSTALLER)
             CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
             "${APD_NSIS_InstallerCloseRunningApp_COMMANDS}SetRegView 64\nDelete \\\"$DESKTOP\\\\${SHORTCUT_NAME}.lnk\\\""
         )
+        foreach(APD_SERVICE_HOOK Install Uninstall)
+            file(READ "${CMAKE_CURRENT_SOURCE_DIR}/CMake/L2capService${APD_SERVICE_HOOK}.nsh.in"
+                APD_SERVICE_COMMANDS)
+            string(REPLACE "\\" "\\\\" APD_SERVICE_COMMANDS "${APD_SERVICE_COMMANDS}")
+            string(REPLACE "\"" "\\\"" APD_SERVICE_COMMANDS "${APD_SERVICE_COMMANDS}")
+            string(REPLACE "$" "\\$" APD_SERVICE_COMMANDS "${APD_SERVICE_COMMANDS}")
+            if(APD_SERVICE_HOOK STREQUAL "Install")
+                string(APPEND CPACK_NSIS_EXTRA_INSTALL_COMMANDS "\n${APD_SERVICE_COMMANDS}")
+            else()
+                # Runs before CPack deletes the support scripts and application files.
+                set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
+                    "${APD_SERVICE_COMMANDS}\n${CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS}")
+            endif()
+        endforeach()
     endif()
 
     # Prevent CMake from adding "include" and "lib" directories
     #
+    install(FILES
+        Tools/AirPodsL2cap/Install-L2capService.ps1
+        Tools/AirPodsL2cap/Remove-L2capService.ps1
+        Tools/AirPodsL2cap/Service-Common.ps1
+        DESTINATION Service COMPONENT ${PROJECT_NAME})
     install(
         DIRECTORY "${APD_BINARY_OUT_DIR}/"
         DESTINATION "./"

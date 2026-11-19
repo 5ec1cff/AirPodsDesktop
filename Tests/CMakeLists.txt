@@ -22,6 +22,9 @@ target_compile_definitions(
 )
 
 add_test(NAME AirPodsDomainTests COMMAND AirPodsDomainTests)
+if (WIN32)
+    add_test(NAME L2capServiceProtocol COMMAND AirPodsDesktopL2capService --self-test)
+endif()
 
 add_executable(QuickConnectTests QuickConnectTests.cpp)
 

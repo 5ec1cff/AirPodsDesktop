@@ -1,0 +1,5 @@
+ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\Service\Remove-L2capService.ps1"' $R0
+IntCmp $R0 0 apd_l2cap_removed
+MessageBox MB_OK|MB_ICONSTOP "Could not stop/remove the AirPodsDesktop L2CAP service (exit $R0). Files have been retained."
+Abort
+apd_l2cap_removed:

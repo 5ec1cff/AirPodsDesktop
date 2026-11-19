@@ -2,6 +2,9 @@
 [CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
+if (Get-Service -Name AirPodsDesktopL2cap -ErrorAction SilentlyContinue) {
+    throw 'Remove the Windows L2CAP service with Remove-L2capService.ps1 before removing its driver.'
+}
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $outputRoot = Join-Path $repoRoot 'Build\AirPodsL2cap'
 $statePath = Join-Path $outputRoot 'InstallState.json'

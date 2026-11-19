@@ -38,7 +38,7 @@
       <SpectreMitigation>Spectre</SpectreMitigation>
     </ClCompile>
     <Link><GenerateDebugInformation>true</GenerateDebugInformation></Link>
-    <Inf><TimeStamp>0.2.1.0</TimeStamp></Inf>
+    <Inf><TimeStamp>0.3.1.0</TimeStamp></Inf>
   </ItemDefinitionGroup>
   <ItemGroup><ClCompile Include="Driver.cpp" /><ClInclude Include="..\Public.h" /></ItemGroup>
   <ItemGroup><Inf Include="AirPodsL2cap.inx" /><FilesToPackage Include="$(TargetPath)" /></ItemGroup>

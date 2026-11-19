@@ -1,0 +1,5 @@
+ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\Service\Install-L2capService.ps1" -ServiceBinary "$INSTDIR\AirPodsDesktopL2capService.exe"' $R0
+IntCmp $R0 0 apd_l2cap_installed
+MessageBox MB_OK|MB_ICONSTOP "Could not install the AirPodsDesktop L2CAP service (exit $R0)."
+Abort
+apd_l2cap_installed:

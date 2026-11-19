@@ -11,6 +11,7 @@
 #include <initguid.h>
 #include <bthguid.h>
 #include "../Public.h"
+#include "../../../Source/Core/L2capServiceIdentity.h"
 
 namespace {
 constexpr ULONG ReadTimeoutMs = 100;
@@ -654,7 +655,7 @@ NTSTATUS DeviceAdd(WDFDRIVER driver, PWDFDEVICE_INIT init)
     WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE(&requestAttributes, RequestContext);
     WdfDeviceInitSetRequestAttributes(init, &requestAttributes);
     UNICODE_STRING security;
-    RtlInitUnicodeString(&security, L"D:P(A;;GA;;;SY)(A;;GA;;;BA)");
+    RtlInitUnicodeString(&security, L"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;" APD_L2CAP_SERVICE_SID L")");
     auto status = WdfDeviceInitAssignSDDLString(init, &security);
     if (!NT_SUCCESS(status))
         return status;
