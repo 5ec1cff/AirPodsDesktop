@@ -53,6 +53,18 @@ Enjoy it all.</source>
 <context>
     <name>Gui::MainWindow</name>
     <message>
+        <source>In-ear count: %1</source>
+        <translation>入耳数量：%1</translation>
+    </message>
+    <message>
+        <source>In-ear count: Unknown</source>
+        <translation>入耳数量：未知</translation>
+    </message>
+    <message>
+        <source>Last reported number of earbuds in ear</source>
+        <translation>耳机最近上报的入耳数量</translation>
+    </message>
+    <message>
         <source>Bind to AirPods</source>
         <translation>绑定到 AirPods</translation>
     </message>

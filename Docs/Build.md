@@ -5,7 +5,7 @@
 AirPodsDesktop uses C++20 and builds for **Windows x64** with:
 
 - [CMake](https://cmake.org/download/) 3.20 or newer.
-- Visual Studio 2022 with the C++ desktop tools.
+- Visual Studio 2022 or newer with the C++ desktop tools.
 - A cloned and [bootstrapped vcpkg checkout](https://github.com/microsoft/vcpkg#quick-start-windows).
 - [Qt 6.8.3](https://www.qt.io/download-qt-installer), including the `MSVC 2022 64-bit` and Qt Multimedia components.
 - [NSIS](https://sourceforge.net/projects/nsis/files/latest/download) when generating an installer.
@@ -32,6 +32,24 @@ cmake -S . -B Build -G "Visual Studio 17 2022" -A x64 `
   -DAPD_BUILD_TESTS=ON
 cmake --build Build --config RelWithDebInfo
 ```
+
+For Visual Studio 2026, use a CMake version that lists `Visual Studio 18 2026` in
+`cmake --help`, and configure a separate directory:
+
+```powershell
+cmake -S . -B Build/VS2026/App -G "Visual Studio 18 2026" -A x64 `
+  -DCMAKE_BUILD_TYPE=RelWithDebInfo `
+  -DCMAKE_TOOLCHAIN_FILE=C:\path\to\vcpkg\scripts\buildsystems\vcpkg.cmake `
+  -DCMAKE_PREFIX_PATH=C:\Qt\6.8.3\msvc2022_64 `
+  -DAPD_BUILD_TESTS=ON
+cmake --build Build/VS2026/App --config RelWithDebInfo --parallel 4
+ctest --test-dir Build/VS2026/App -C RelWithDebInfo --output-on-failure
+```
+
+The executable for that configuration is `Build/VS2026/App/Binary/AirPodsDesktop.exe`.
+Keep the dependency compiler and the application's linker aligned when multiple Visual Studio
+versions are installed. The VS 2026 configuration uses MSVC 14.52 and the existing Qt 6.8.3 kit;
+modern MSVC uses C++20 directly, without the early VS 2022 `<format>` workaround.
 
 Win32, ARM64, Visual Studio 2019, and Qt 5 are not supported. Use a new build directory when
 changing generators, architectures, or Qt installations. The minimum supported operating system is

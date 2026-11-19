@@ -26,6 +26,42 @@
 using namespace std::chrono_literals;
 
 namespace Core::AirPods::Details {
+
+EarDetectionAction
+GetEarDetectionAction(std::optional<unsigned> oldCount, std::optional<unsigned> newCount)
+{
+    if (!oldCount || !newCount || *oldCount > 2 || *newCount > 2)
+        return EarDetectionAction::None;
+    if (*oldCount > 0 && *newCount == 0) {
+        return EarDetectionAction::Pause;
+    }
+
+    if (*oldCount == 0 && *newCount > 0) {
+        return EarDetectionAction::Play;
+    }
+    return EarDetectionAction::None;
+}
+
+void EarDetectionState::Reset(uint64_t revision)
+{
+    _revision = revision;
+    _count.reset();
+}
+
+std::optional<EarDetectionState::Update>
+EarDetectionState::OnCount(uint64_t revision, std::optional<unsigned> count, bool enabled)
+{
+    if (revision != _revision)
+        return std::nullopt;
+    if (count && *count > 2)
+        count.reset();
+    if (_count == count)
+        return std::nullopt;
+    const auto action = enabled ? GetEarDetectionAction(_count, count) : EarDetectionAction::None;
+    _count = count;
+    return Update{count, action};
+}
+
 namespace {
 
 // Windows reports this RSSI when the radio has no measurement for the packet.

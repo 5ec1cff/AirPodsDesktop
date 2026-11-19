@@ -108,6 +108,30 @@
     </item>
    </layout>
   </widget>
+  <widget class="QLabel" name="earStatusLabel">
+   <property name="geometry">
+    <rect>
+     <x>16</x>
+     <y>294</y>
+     <width>288</width>
+     <height>22</height>
+    </rect>
+   </property>
+   <property name="font">
+    <font>
+     <pointsize>10</pointsize>
+    </font>
+   </property>
+   <property name="text">
+    <string/>
+   </property>
+   <property name="textFormat">
+    <enum>Qt::PlainText</enum>
+   </property>
+   <property name="alignment">
+    <set>Qt::AlignCenter</set>
+   </property>
+  </widget>
   <widget class="QWidget" name="closeContainer">
    <property name="geometry">
     <rect>

@@ -49,7 +49,7 @@ project(
 )
 
 if (NOT WIN32 OR NOT MSVC)
-    message(FATAL_ERROR "AirPodsDesktop requires 64-bit Windows and MSVC 2022.")
+    message(FATAL_ERROR "AirPodsDesktop requires 64-bit Windows and MSVC 2022 or newer.")
 endif()
 if (NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "AirPodsDesktop no longer supports Win32. Configure with -A x64.")
@@ -72,7 +72,7 @@ if (MSVC)
     include(InstallRequiredSystemLibraries)
 endif()
 
-if(MSVC AND ${CMAKE_VERSION} VERSION_GREATER_EQUAL "3.20.4")
+if(MSVC AND MSVC_VERSION LESS 1934 AND ${CMAKE_VERSION} VERSION_GREATER_EQUAL "3.20.4")
     #
     # Workaround
     #
@@ -89,7 +89,8 @@ if(MSVC AND ${CMAKE_VERSION} VERSION_GREATER_EQUAL "3.20.4")
     #
     # Here we choose the second one, because I think it is relatively cleaner.
     #
-    # TODO: Remove this workaround when <format> is available in `/std:c++20`.
+    # Newer MSVC versions provide <format> in `/std:c++20`; keep this workaround
+    # only for the early VS 2022 toolsets that needed it.
     #
     # For more details:
     # https://github.com/microsoft/STL/issues/1814
@@ -150,10 +151,9 @@ endforeach()
 #
 
 if (MSVC)
-    
-    add_compile_options(
-        "/MP"           # Multi-processor compilation
-    )
+    # Current Windows SDK C++/WinRT uses standard C++20 coroutines. The legacy
+    # /await switch selects experimental headers that newer MSVC rejects.
+    add_compile_options("/MP")
 endif()
 
 ##################################################
@@ -371,6 +371,7 @@ set(ADD_EXECUTABLE_ARG)
 
 if (WIN32)
     list(APPEND APD_CORE_CODE_FILES
+        "Source/Core/AacpMonitor_win.cpp"
         "Source/Core/AutoStart_win.cpp"
         "Source/Core/Bluetooth_win.cpp"
         "Source/Core/GlobalMedia_win.cpp"
@@ -525,7 +526,7 @@ target_link_libraries(
 )
 
 if (WIN32)
-    target_link_libraries(apd_core PRIVATE Ole32 Uuid Ksuser)
+    target_link_libraries(apd_core PRIVATE Ole32 Uuid Ksuser Setupapi)
 endif()
 
 target_link_libraries(

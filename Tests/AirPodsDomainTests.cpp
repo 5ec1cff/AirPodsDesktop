@@ -14,6 +14,7 @@
 
 #include <Config.h>
 #include "Source/Core/AirPods.h"
+#include "Source/Core/AacpProtocol.h"
 #include "Source/Core/Settings.h"
 #include "Source/Core/SettingsRepository.h"
 #include "Source/Core/Update.h"
@@ -230,6 +231,10 @@ private Q_SLOTS:
     void ResolvesAirPodsMaxUsbCDisplayName();
     void ParsesAdvertisementState();
     void ParsesInEarBitsPerBroadcastSide();
+    void SelectsAutomaticEarDetectionAction_data();
+    void SelectsAutomaticEarDetectionAction();
+    void TracksEarCountAcrossSessions();
+    void ParsesAacpWearingReports();
     void FiltersDuplicateAndWeakAdvertisements();
     void AcceptsWeakAdvertisementFromTrackedAddress();
     void RemembersSideAddressAcrossStateReset();
@@ -272,6 +277,7 @@ private Q_SLOTS:
     void VerifiesUpdateFileDigest();
     void PresentsMainWindowLifecycleStates();
     void PresentsMainWindowDeviceState();
+    void PresentsMainWindowEarDetection();
     void PresentsMainWindowCaseBattery();
     void CollapsesAirPodsMaxToSingleBattery();
     void ParsesCapturedSpaceGrayAirPodsMax();
@@ -283,6 +289,99 @@ private Q_SLOTS:
     void ConvertsTaskbarGeometryAcrossDpiBoundaries();
     void TreatsInaccessibleInstanceMutexAsRunning();
 };
+
+void AirPodsDomainTests::SelectsAutomaticEarDetectionAction_data()
+{
+    using Action = Core::AirPods::Details::EarDetectionAction;
+    QTest::addColumn<int>("oldCount");
+    QTest::addColumn<int>("newCount");
+    QTest::addColumn<int>("action");
+    // -1 represents an unknown source; 3 is an invalid count.
+    constexpr std::array<std::array<Action, 5>, 5> expected{{
+        {Action::None, Action::None, Action::None, Action::None, Action::None},
+        {Action::None, Action::None, Action::Play, Action::Play, Action::None},
+        {Action::None, Action::Pause, Action::None, Action::None, Action::None},
+        {Action::None, Action::Pause, Action::None, Action::None, Action::None},
+        {Action::None, Action::None, Action::None, Action::None, Action::None},
+    }};
+    for (int oldCount = -1; oldCount <= 3; ++oldCount) {
+        for (int newCount = -1; newCount <= 3; ++newCount) {
+            const auto name = QString{"%1-to-%2"}.arg(oldCount).arg(newCount).toLatin1();
+            QTest::newRow(name.constData())
+                << oldCount << newCount << static_cast<int>(expected[oldCount + 1][newCount + 1]);
+        }
+    }
+}
+
+void AirPodsDomainTests::SelectsAutomaticEarDetectionAction()
+{
+    QFETCH(int, oldCount);
+    QFETCH(int, newCount);
+    QFETCH(int, action);
+    const auto count = [](int ears) -> std::optional<unsigned> {
+        return ears < 0 ? std::nullopt : std::optional<unsigned>{static_cast<unsigned>(ears)};
+    };
+    QCOMPARE(
+        static_cast<int>(
+            Core::AirPods::Details::GetEarDetectionAction(count(oldCount), count(newCount))),
+        action);
+}
+
+void AirPodsDomainTests::TracksEarCountAcrossSessions()
+{
+    using Action = Core::AirPods::Details::EarDetectionAction;
+    Core::AirPods::Details::EarDetectionState state;
+    state.Reset(10);
+    QCOMPARE(state.OnCount(10, 2, true)->action, Action::None);
+    QCOMPARE(state.OnCount(10, 1, true)->action, Action::None);
+    QVERIFY(!state.OnCount(10, 1, true)); // Primary/secondary swap, same count.
+    QCOMPARE(state.OnCount(10, 0, true)->action, Action::Pause);
+    QCOMPARE(state.OnCount(10, 1, true)->action, Action::Play);
+    QVERIFY(!state.OnCount(10, 1, true));
+    QCOMPARE(state.OnCount(10, 2, true)->action, Action::None);
+    QVERIFY(!state.OnCount(9, 0, true));
+    QCOMPARE(state.Count(), std::optional<unsigned>{2});
+    QCOMPARE(state.OnCount(10, std::nullopt, true)->action, Action::None);
+    QCOMPARE(state.OnCount(10, 0, true)->action, Action::None);
+    QCOMPARE(state.OnCount(10, 1, false)->action, Action::None);
+    QCOMPARE(state.OnCount(10, 2, false)->action, Action::None);
+    QCOMPARE(state.OnCount(10, 0, false)->action, Action::None);
+    state.Reset(11);
+    QVERIFY(!state.Count());
+    QVERIFY(!state.OnCount(10, 0, true));
+    QCOMPARE(state.OnCount(11, 2, true)->action, Action::None);
+    const auto invalid = state.OnCount(11, 3, true);
+    QVERIFY(invalid);
+    QVERIFY(!invalid->count);
+    QCOMPARE(invalid->action, Action::None);
+    QCOMPARE(state.OnCount(11, 0, true)->action, Action::None);
+}
+
+void AirPodsDomainTests::ParsesAacpWearingReports()
+{
+    using namespace Core::Aacp;
+    for (uint8_t primary = 0; primary != 4; ++primary) {
+        for (uint8_t secondary = 0; secondary != 4; ++secondary) {
+            const Bytes packet{4, 0, 4, 0, 6, 0, primary, secondary};
+            const auto report = DecodeWearing(packet);
+            QVERIFY(report);
+            QCOMPARE(report->Count(), unsigned(primary == 0) + unsigned(secondary == 0));
+            for (size_t split = 1; split < packet.size(); ++split) {
+                Framer framer;
+                QVERIFY(framer.Feed(std::span{packet}.first(split)).empty());
+                const auto frames = framer.Feed(std::span{packet}.subspan(split));
+                QCOMPARE(frames.size(), size_t{1});
+                QVERIFY(frames.front() == packet);
+            }
+        }
+    }
+    QVERIFY(!DecodeWearing(Bytes{4, 0, 4, 0, 6, 0, 4, 0}));
+    QVERIFY(!DecodeWearing(Bytes{4, 0, 4, 0, 6, 0, 0}));
+    Framer framer;
+    const auto opaque = framer.Feed(Bytes{4, 0, 4, 0, 0x1d, 0, 4, 0, 4, 0, 6, 0, 0, 0});
+    QCOMPARE(opaque.size(), size_t{1});
+    QVERIFY(!DecodeWearing(opaque.front()));
+}
 
 void AirPodsDomainTests::RejectsMalformedPackets()
 {
@@ -1466,6 +1565,31 @@ void AirPodsDomainTests::PresentsScenesFromPodPlacement()
     state.pods.left.isInEar = state.pods.right.isInEar = true;
     viewModel.UpdateState(state);
     QCOMPARE(viewModel.Present(), presentation);
+}
+
+void AirPodsDomainTests::PresentsMainWindowEarDetection()
+{
+    Gui::MainWindowViewModel viewModel;
+    QVERIFY(!viewModel.Present().inEarCount);
+    Core::AirPods::State state;
+    for (unsigned count = 0; count <= 2; ++count) {
+        state.inEarCount = count;
+        viewModel.UpdateState(state);
+        QCOMPARE(viewModel.Present().inEarCount, std::optional{count});
+    }
+    // BLE flags and missing batteries do not replace the AACP count.
+    state.pods.left.isInEar = false;
+    state.pods.right.isInEar = false;
+    viewModel.UpdateState(state);
+    QCOMPARE(viewModel.Present().inEarCount, std::optional<unsigned>{2});
+    state.inEarCount = 3;
+    viewModel.UpdateState(state);
+    QVERIFY(!viewModel.Present().inEarCount);
+    state.inEarCount.reset();
+    viewModel.UpdateState(state);
+    QVERIFY(!viewModel.Present().inEarCount);
+    viewModel.Disconnect();
+    QVERIFY(!viewModel.Present().inEarCount);
 }
 
 void AirPodsDomainTests::PresentsMainWindowCaseBattery()

@@ -165,6 +165,7 @@ MainWindow::MainWindow(QWidget *parent) : QDialog{parent}
     // there is a device to show.
     _ui.layoutAnimation->activate();
     _animationView->hide();
+    Repaint();
 }
 
 void MainWindow::StartUpdateChecks()
@@ -622,6 +623,12 @@ void MainWindow::Repaint()
     applyBattery(_leftBattery, presentation.leftBattery);
     applyBattery(_rightBattery, presentation.rightBattery);
     applyBattery(_caseBattery, presentation.caseBattery);
+
+    _ui.earStatusLabel->setText(
+        presentation.inEarCount ? tr("In-ear count: %1").arg(*presentation.inEarCount)
+                                : tr("In-ear count: Unknown"));
+    _ui.earStatusLabel->setToolTip(tr("Last reported number of earbuds in ear"));
+    _ui.earStatusLabel->setVisible(presentation.buttonAction != ButtonAction::Bind);
     LayoutBatteryRows();
     _lastPresentation = presentation;
 
@@ -661,6 +668,7 @@ void MainWindow::ApplyTheme()
 
     Utils::Qt::SetPaletteColor(this, QPalette::Window, colors.mainSurface);
     Utils::Qt::SetPaletteColor(_ui.deviceLabel, QPalette::WindowText, colors.mainText);
+    Utils::Qt::SetPaletteColor(_ui.earStatusLabel, QPalette::WindowText, colors.mainTextSecondary);
 
     for (auto *battery : {_leftBattery, _rightBattery, _caseBattery}) {
         battery->setNormalColor(colors.batteryNormal);

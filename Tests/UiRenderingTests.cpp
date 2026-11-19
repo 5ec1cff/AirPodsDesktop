@@ -737,6 +737,94 @@ private Q_SLOTS:
         theme.SetMode(originalMode);
     }
 
+    void MainWindowShowsEarDetectionState_data()
+    {
+        QTest::addColumn<QString>("localeName");
+        QTest::newRow("English") << "en_US";
+        QTest::newRow("Simplified Chinese") << "zh_CN";
+        QTest::newRow("Traditional Chinese") << "zh_TW";
+    }
+
+    void MainWindowShowsEarDetectionState()
+    {
+        QFETCH(QString, localeName);
+        QTranslator translator;
+        if (localeName != "en_US") {
+            QVERIFY(translator.load(
+                QLocale{localeName}, "apd", "_",
+                QCoreApplication::applicationDirPath() + "/translations"));
+            QVERIFY(QCoreApplication::installTranslator(&translator));
+        }
+        const bool chinese = localeName.startsWith("zh_");
+        const bool traditional = localeName == "zh_TW";
+        const auto unknown = traditional ? QStringLiteral("入耳數量：未知")
+                             : chinese   ? QStringLiteral("入耳数量：未知")
+                                         : QStringLiteral("In-ear count: Unknown");
+        const auto countText = [&](unsigned count) {
+            return (traditional ? QStringLiteral("入耳數量：%1")
+                    : chinese   ? QStringLiteral("入耳数量：%1")
+                                : QStringLiteral("In-ear count: %1"))
+                .arg(count);
+        };
+        auto &theme = Gui::Theme::Manager::Instance();
+        const auto originalMode = theme.CurrentMode();
+        for (const auto mode : {Gui::Theme::Mode::Light, Gui::Theme::Mode::Dark}) {
+            theme.SetMode(mode);
+            Gui::MainWindow window;
+            auto *label = window.findChild<QLabel *>("earStatusLabel");
+            QVERIFY(label != nullptr);
+            QCOMPARE(label->text(), unknown);
+
+            Core::AirPods::State state;
+            state.model = Core::AirPods::Model::AirPods_Pro_3;
+            state.displayName = "AirPods Pro 3";
+            state.pods.left.battery = 80;
+            state.pods.right.battery = 70;
+            for (unsigned count = 0; count <= 2; ++count) {
+                state.inEarCount = count;
+                window.UpdateState(state);
+                QCOMPARE(label->text(), countText(count));
+            }
+            QVERIFY(
+                label->fontMetrics().horizontalAdvance(label->text()) <=
+                label->contentsRect().width());
+            QCOMPARE(
+                label->palette().color(QPalette::WindowText), theme.Colors().mainTextSecondary);
+            QVERIFY(window.rect().contains(label->geometry()));
+            QVERIFY(!label->geometry().intersects(
+                window.findChild<QWidget *>("podsBatteryContainer")->geometry()));
+
+            state.pods.left.isInEar = false;
+            state.pods.right.isInEar = false;
+            window.UpdateState(state);
+            QCOMPARE(label->text(), countText(2));
+            window.Show();
+            QVERIFY(QTest::qWaitForWindowExposed(&window));
+            QTest::qWait(550);
+            const auto outputDir = QStringLiteral(APD_BINARY_DIR "/UiValidation");
+            QVERIFY(QDir{}.mkpath(outputDir));
+            QVERIFY(window.grab().save(
+                outputDir + QString{"/ear-count-%1-%2.png"}.arg(
+                                localeName, theme.IsDark() ? "dark" : "light")));
+
+            state.pods.left.battery = {};
+            state.pods.right.battery = {};
+            window.UpdateState(state);
+            QCOMPARE(label->text(), countText(2));
+            state.inEarCount.reset();
+            window.UpdateState(state);
+            QCOMPARE(label->text(), unknown);
+            window.Disconnect();
+            QCOMPARE(label->text(), unknown);
+            window.Unbind();
+            QVERIFY(label->isHidden());
+            window.Bind();
+            QVERIFY(!label->isHidden());
+        }
+        theme.SetMode(originalMode);
+        QCoreApplication::removeTranslator(&translator);
+    }
+
     void MainWindowElidesLongDeviceNames()
     {
         Gui::MainWindow window;
@@ -1826,7 +1914,8 @@ private Q_SLOTS:
         };
         QVERIFY(appearanceTextFits());
 
-        for (const auto *name : {
+        for (const auto *name :
+             {
                  "cbLowAudioLatency",
                  "cbAutoEarDetection",
                  "cbLidPopup",

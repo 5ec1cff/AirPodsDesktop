@@ -31,6 +31,7 @@
 
 #include "Bluetooth.h"
 #include "AppleCP.h"
+#include "AacpMonitor.h"
 #include "../Helper.h"
 
 namespace Core::AirPods {
@@ -77,6 +78,7 @@ struct State {
     PodsState pods;
     CaseState caseBox;
     QString displayName;
+    std::optional<unsigned> inEarCount;
 
     bool operator==(const State &rhs) const = default;
 };
@@ -88,6 +90,30 @@ struct State {
 namespace Details {
 
 QString ResolveDisplayName(QString deviceName, Model model);
+
+enum class EarDetectionAction { None, Play, Pause };
+
+EarDetectionAction
+GetEarDetectionAction(std::optional<unsigned> oldCount, std::optional<unsigned> newCount);
+
+class EarDetectionState
+{
+public:
+    struct Update {
+        std::optional<unsigned> count;
+        EarDetectionAction action;
+    };
+    void Reset(uint64_t revision);
+    std::optional<Update> OnCount(uint64_t revision, std::optional<unsigned> count, bool enabled);
+    std::optional<unsigned> Count() const
+    {
+        return _count;
+    }
+
+private:
+    uint64_t _revision{};
+    std::optional<unsigned> _count;
+};
 
 class Advertisement
 {
@@ -245,7 +271,6 @@ private:
     std::mutex _mutex;
     Details::StateManager _stateMgr;
     Details::LidTracker _lidTracker;
-    Details::EarDetectionTracker _earDetection;
     std::optional<Bluetooth::Device> _boundDevice;
     QString _deviceName;
     Model _boundModel{Model::Unknown};
@@ -254,6 +279,9 @@ private:
     bool _automaticEarDetection{false};
     uint64_t _requestedDeviceAddress{0};
     std::jthread _deviceLookupThread;
+    std::unique_ptr<Aacp::WearingMonitor> _wearingMonitor;
+    Details::EarDetectionState _earDetection;
+    uint64_t _earSourceRevision{};
 
     // Declared last so that it is destroyed first: its destructor stops the watcher and waits
     // for in-flight callbacks, which reach `_stateMgr` and `_mutex` above.
@@ -262,8 +290,9 @@ private:
     void CompleteBoundDeviceLookup(uint64_t address, std::optional<Bluetooth::Device> device);
     void OnBoundDeviceConnectionStateChanged(Bluetooth::DeviceState state);
     void OnStateChanged(Details::StateManager::UpdateEvent updateEvent);
+    void OnWearingReport(Aacp::WearingMonitor::Report report);
+    State CurrentPresentationState() const;
     void OnLidOpened(bool opened);
-    void OnBothInEar(bool isBothInEar);
     bool OnAdvertisementReceived(const Bluetooth::AdvertisementWatcher::ReceivedData &data);
     void OnAdvWatcherStateChanged(
         Bluetooth::AdvertisementWatcher::State state, const std::optional<std::string> &optError);

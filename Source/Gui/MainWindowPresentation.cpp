@@ -97,6 +97,8 @@ MainWindowPresentation MainWindowViewModel::Present() const
 
     result.title = _state->displayName;
     result.animationModel = _state->model;
+    if (_state->inEarCount && *_state->inEarCount <= 2)
+        result.inEarCount = _state->inEarCount;
     result.animationColor = _state->color;
 
     if (Core::AirPods::HasSingleBattery(_state->model)) {

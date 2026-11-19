@@ -1,0 +1,40 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+[Version]
+Signature="$WINDOWS NT$"
+Class=Bluetooth
+ClassGuid={e0cbf06c-cd8b-4647-bb8a-263b43f0f974}
+Provider=%Provider%
+DriverVer=11/19/2026,0.2.1.0
+CatalogFile=AirPodsL2cap.cat
+PnpLockdown=1
+
+[DestinationDirs]
+DriverFiles=13
+[SourceDisksNames]
+1=%Disk%,,,""
+[SourceDisksFiles]
+AirPodsL2cap.sys=1
+[Manufacturer]
+%Provider%=Models,NT$ARCH$.10.0...17763
+[Models.NT$ARCH$.10.0...17763]
+%Description%=Install,BTHENUM\{b54324d8-d9f7-49f0-b773-e1a36f4e9d60}
+[Install.NT]
+CopyFiles=DriverFiles
+[DriverFiles]
+AirPodsL2cap.sys
+[Install.NT.Services]
+AddService=AirPodsL2cap,0x00000002,Service
+[Service]
+DisplayName=%Description%
+ServiceType=1
+StartType=3
+ErrorControl=1
+ServiceBinary=%13%\AirPodsL2cap.sys
+[Install.NT.Wdf]
+KmdfService=AirPodsL2cap,Wdf
+[Wdf]
+KmdfLibraryVersion=$KMDFVERSION$
+[Strings]
+Provider="AirPodsDesktop"
+Description="AirPodsDesktop L2CAP transport prototype"
+Disk="AirPodsDesktop L2CAP driver package"

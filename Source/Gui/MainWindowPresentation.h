@@ -66,6 +66,7 @@ struct MainWindowPresentation {
     BatteryPresentation caseBattery;
     // The advertised color code; it picks the device's own color render where one exists.
     Core::AppleCP::Color animationColor{Core::AppleCP::Color::White};
+    std::optional<unsigned> inEarCount;
 
     bool operator==(const MainWindowPresentation &) const = default;
 };

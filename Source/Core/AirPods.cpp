@@ -54,9 +54,23 @@ void Details::EarDetectionTracker::Reset()
 Manager::Manager(QObject *parent) : QObject{parent}
 {
     _stateMgr.SetOnDiscardState([this] {
-        _lidTracker.OnLost(Details::LidTracker::Clock::now());
-        QMetaObject::invokeMethod(this, [this] { emit Disconnected(); }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(
+            this,
+            [this] {
+                std::lock_guard lock(_mutex);
+                _lidTracker.OnLost(Details::LidTracker::Clock::now());
+                if (_stateMgr.GetCurrentState())
+                    return;
+                if (_deviceConnected && _earDetection.Count())
+                    emit StateUpdated(CurrentPresentationState());
+                else
+                    emit Disconnected();
+            },
+            Qt::QueuedConnection);
     });
+
+    _wearingMonitor = std::make_unique<Aacp::WearingMonitor>(
+        [this](auto report) { OnWearingReport(std::move(report)); });
 
     _adWatcher.CbReceived() += [this](auto &&...args) {
         std::lock_guard<std::mutex> lock{_mutex};
@@ -72,6 +86,7 @@ Manager::Manager(QObject *parent) : QObject{parent}
 Manager::~Manager()
 {
     StopScanner();
+    _wearingMonitor->Stop();
 
     _deviceLookupThread.request_stop();
     if (_deviceLookupThread.joinable()) {
@@ -143,12 +158,14 @@ void Manager::OnBoundDeviceAddressChanged(uint64_t address)
     std::lock_guard<std::mutex> lock{_mutex};
 
     _requestedDeviceAddress = address;
+    _earDetection.Reset(++_earSourceRevision);
+    _wearingMonitor->SetTarget(0, _earSourceRevision);
     _boundDevice.reset();
     _boundModel = Model::Unknown;
     _deviceConnected = false;
     _stateMgr.Disconnect();
     _lidTracker.Reset();
-    _earDetection.Reset();
+    emit Disconnected();
     emit DeviceConnectionChanged(false);
     QMetaObject::invokeMethod(this, [this] { StopScanner(); }, Qt::QueuedConnection);
 
@@ -212,6 +229,11 @@ void Manager::OnBoundDeviceConnectionStateChanged(Bluetooth::DeviceState state)
     bool newDeviceConnected = state == Bluetooth::DeviceState::Connected;
     bool doDisconnect = oldDeviceConnected && !newDeviceConnected;
     _deviceConnected = newDeviceConnected;
+    if (oldDeviceConnected != newDeviceConnected) {
+        _earDetection.Reset(++_earSourceRevision);
+        _wearingMonitor->SetTarget(
+            newDeviceConnected ? _requestedDeviceAddress : 0, _earSourceRevision);
+    }
     emit DeviceConnectionChanged(newDeviceConnected);
 
     QMetaObject::invokeMethod(
@@ -232,7 +254,10 @@ void Manager::OnBoundDeviceConnectionStateChanged(Bluetooth::DeviceState state)
         // before the closed lid is advertised. Forget the last lid state so that the next
         // opening always shows the popup.
         _lidTracker.Reset();
-        _earDetection.Reset();
+        emit Disconnected();
+    }
+    else if (newDeviceConnected && !oldDeviceConnected) {
+        emit StateUpdated(CurrentPresentationState());
     }
 
     LOG(Info, "The device we bound is updated. current: {}, new: {}", oldDeviceConnected,
@@ -245,6 +270,7 @@ void Manager::OnStateChanged(Details::StateManager::UpdateEvent updateEvent)
     auto &newState = updateEvent.newState;
 
     newState.displayName = Details::ResolveDisplayName(_deviceName, newState.model);
+    newState.inEarCount = _earDetection.Count();
 
     emit StateUpdated(newState);
 
@@ -264,34 +290,43 @@ void Manager::OnStateChanged(Details::StateManager::UpdateEvent updateEvent)
     if (lidOpened.has_value()) {
         OnLidOpened(*lidOpened);
     }
+}
 
-    // Compared against the tracker rather than `oldState`: `StateManager` drops its cached state
-    // when the device is lost, and the next update would otherwise start over without a baseline.
-    if (auto changed = _earDetection.Update(newState)) {
-        OnBothInEar(*changed);
+State Manager::CurrentPresentationState() const
+{
+    auto state = _stateMgr.GetCurrentState().value_or(State{});
+    if (state.model == Model::Unknown)
+        state.model = _boundModel;
+    state.displayName = Details::ResolveDisplayName(_deviceName, state.model);
+    state.inEarCount = _earDetection.Count();
+    return state;
+}
+
+void Manager::OnWearingReport(Aacp::WearingMonitor::Report report)
+{
+    std::lock_guard lock(_mutex);
+    if (!_deviceConnected || report.address != _requestedDeviceAddress)
+        return;
+    const auto update =
+        _earDetection.OnCount(report.revision, report.count, _automaticEarDetection);
+    if (!update)
+        return;
+    LOG(Info, "AACP in-ear count: {}, automatic detection: {}",
+        update->count ? std::to_string(*update->count) : "unknown", _automaticEarDetection);
+    emit StateUpdated(CurrentPresentationState());
+    if (update->action == Details::EarDetectionAction::Pause) {
+        LOG(Info, "Ear detection: requesting media pause after in-ear count reached zero.");
+        GlobalMedia::Pause();
+    }
+    else if (update->action == Details::EarDetectionAction::Play) {
+        LOG(Info, "Ear detection: requesting media playback after in-ear count became positive.");
+        GlobalMedia::Play();
     }
 }
 
 void Manager::OnLidOpened(bool opened)
 {
     emit LidToggled(opened);
-}
-
-void Manager::OnBothInEar(bool isBothInEar)
-{
-    if (!_automaticEarDetection) {
-        LOG(Info, "automatic_ear_detection: Do nothing because it is disabled. ({})", isBothInEar);
-        return;
-    }
-
-    LOG(Info, "automatic_ear_detection: bothInEar changed to {}", isBothInEar);
-
-    if (isBothInEar) {
-        GlobalMedia::Play();
-    }
-    else {
-        GlobalMedia::Pause();
-    }
 }
 
 bool Manager::OnAdvertisementReceived(const Bluetooth::AdvertisementWatcher::ReceivedData &data)
@@ -328,12 +363,16 @@ void Manager::OnAdvWatcherStateChanged(
     switch (state) {
     case Bluetooth::AdvertisementWatcher::State::Started:
         emit ScannerAvailabilityChanged(true);
+        if (_deviceConnected && _earDetection.Count())
+            emit StateUpdated(CurrentPresentationState());
         LOG(Info, "Bluetooth AdvWatcher started.");
         break;
 
     case Bluetooth::AdvertisementWatcher::State::Stopped:
         if (_scannerWanted) {
             emit ScannerAvailabilityChanged(false);
+            if (_deviceConnected && _earDetection.Count())
+                emit StateUpdated(CurrentPresentationState());
             LOG(Warn, "Bluetooth AdvWatcher stopped. Error: '{}'.", optError.value_or("nullopt"));
         }
         else {
